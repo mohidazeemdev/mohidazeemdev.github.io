@@ -1,0 +1,15 @@
+{
+  "name": "Mohid Azeem — Web Developer",
+  "short_name": "Mohid Azeem",
+  "description": "Mohid Azeem is a web developer who designs and builds websites for businesses, online stores, clinics, restaurants, real estate and personal brands.",
+  "lang": "en",
+  "start_url": "https://mohidazeemdev.github.io/",
+  "scope": "https://mohidazeemdev.github.io/",
+  "display": "standalone",
+  "background_color": "#b9b9b9",
+  "theme_color": "#111214",
+  "icons": [
+    { "src": "favicon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "favicon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
