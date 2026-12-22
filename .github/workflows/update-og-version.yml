@@ -1,0 +1,28 @@
+name: Update og version
+on:
+  push:
+    paths:
+      - .github/workflows/update-og-version.yml
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import re
+          html = open('index.html', encoding='utf-8').read()
+          new, n = re.subn(r'assets/og-image\.jpg(?=["\'])', 'assets/og-image.jpg?v=2', html)
+          print('replacements', n)
+          assert n == 2, n
+          open('index.html', 'w', encoding='utf-8').write(new)
+          print(re.findall(r'<meta[^>]+(?:og:image|twitter:image)[^>]*>', new))
+          PY
+          rm .github/workflows/update-og-version.yml
+          git config user.name "mohidazeemdev"
+          git config user.email "mohidazeemdev@users.noreply.github.com"
+          git add -A
+          git commit -m "Update og:image to v2"
+          git push
