@@ -1,0 +1,46 @@
+name: Fix og-image
+on:
+  push:
+    paths:
+      - .github/workflows/fix-og-image.yml
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          import base64, io, re
+          from PIL import Image, ImageDraw, ImageFont
+          html = open('index.html', encoding='utf-8', errors='ignore').read()
+          chosen = None
+          for tag in re.findall(r'<img[^>]+>', html, re.I):
+              alt = re.search(r'alt\s*=\s*["\']([^"\']*)', tag, re.I)
+              src = re.search(r'src\s*=\s*["\'](data:image/[^"\']+)', tag, re.I)
+              if src and alt and alt.group(1).strip().lower().startswith('mohid, web developer'):
+                  chosen = src.group(1)
+                  break
+          im = Image.open(io.BytesIO(base64.b64decode(chosen.split(',', 1)[1]))).convert('RGBA')
+          canvas = Image.new('RGB', (1200, 630), (242, 242, 242))
+          hero = im.resize((round(im.width * 630 / im.height), 630), Image.LANCZOS)
+          canvas.paste(hero, (1200 - hero.width - 40, 0), hero)
+          draw = ImageDraw.Draw(canvas)
+          try:
+              big = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 76)
+              small = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 38)
+          except Exception:
+              big = small = ImageFont.load_default()
+          draw.text((70, 210), 'Mohid Azeem', font=big, fill=(20, 20, 20))
+          draw.text((72, 310), 'Web Developer', font=small, fill=(69, 92, 233))
+          canvas.save('assets/og-image.jpg', 'JPEG', quality=90)
+          print('wrote assets/og-image.jpg')
+          PY
+          rm .github/workflows/fix-og-image.yml
+          git config user.name "mohidazeemdev"
+          git config user.email "mohidazeemdev@users.noreply.github.com"
+          git add -A
+          git commit -m "Improve og-image"
+          git push
