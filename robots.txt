@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mohidazeemdev.github.io/sitemap.xml
+Sitemap: https://mohidazeem.is-a.dev/sitemap.xml
