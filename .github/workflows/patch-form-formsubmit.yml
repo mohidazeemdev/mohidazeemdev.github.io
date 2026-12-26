@@ -14,30 +14,34 @@ jobs:
       - name: Patch index.html with Python
         run: |
           python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           p = pathlib.Path('index.html')
           s = p.read_text(encoding='utf-8')
           assert 'formsubmit.co/ajax' not in s, 'already patched'
           assert 'whatsapp' not in s.lower() and 'wa.me' not in s.lower(), 'WhatsApp reference found'
-          # Form: real action for native fallback, drop novalidate so email required applies
-          old_form = '<form class="brief-form" id="briefForm" novalidate>'
-          assert old_form in s, 'brief form tag not found'
-          s = s.replace(old_form, '<form class="brief-form" id="briefForm" action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST">', 1)
-          # Email (required) + phone (optional) as a new row after name/type, before business
-          anchor = '<div class="field">\n            <label for="fBiz">'
-          assert anchor in s, 'business field anchor not found'
+          # Form tag: add FormSubmit action/method, drop novalidate so required email applies
+          m = re.search(r'<form[^>]*id="briefForm"[^>]*>', s)
+          assert m, 'brief form tag not found'
+          tag = m.group(0).replace(' novalidate', '')
+          if 'action=' not in tag:
+              tag = tag[:-1] + ' action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST">'
+          s = s[:m.start()] + tag + s[m.end():]
+          # Email (required) + phone (optional) as a new form-row before the business/when row
+          m = re.search(r'<div class="form-row">\s*<div class="field">\s*<label for="fBiz">', s)
+          assert m, 'business row anchor not found'
           fields = (
-            '<div class="field">\n'
-            '            <label for="fEmail">Your email *</label>\n'
-            '            <input id="fEmail" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />\n'
-            '          </div>\n'
-            '          <div class="field">\n'
-            '            <label for="fPhone">Your phone (optional)</label>\n'
-            '            <input id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="Optional - if you prefer a call" />\n'
-            '          </div>\n          '
+            '<div class="form-row">\n'
+            '        <div class="field">\n'
+            '          <label for="fEmail">Your email *</label>\n'
+            '          <input id="fEmail" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />\n'
+            '        </div>\n'
+            '        <div class="field">\n'
+            '          <label for="fPhone">Your phone (optional)</label>\n'
+            '          <input id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="Optional - if you prefer a call" />\n'
+            '        </div>\n'
+            '      </div>\n      '
           )
-          s = s.replace(anchor, fields + anchor, 1)
-          # Helper text: no longer copy-only
+          s = s[:m.start()] + fields + s[m.start():]
           old_note = 'This copies your brief, ready to paste and send to me.'
           assert old_note in s, 'form note not found'
           s = s.replace(old_note, 'This sends your brief straight to my inbox - no copy-pasting.', 1)
