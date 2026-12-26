@@ -7423,7 +7423,7 @@ setTimeout(function(){
             <span class="be-status" id="emailStatus" role="status" aria-live="polite"></span>
           </div>
         </div>
-        <form class="brief-form reveal" data-reveal="rise" style="--d:.12s" id="briefForm" novalidate>
+        <form class="brief-form reveal" data-reveal="rise" style="--d:.12s" id="briefForm" action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST">
           <div class="form-head">
             <h4>Project brief</h4>
             <span>Takes a minute</span>
@@ -7445,6 +7445,16 @@ setTimeout(function(){
             </div>
           </div>
           <div class="form-row">
+        <div class="field">
+          <label for="fEmail">Your email *</label>
+          <input id="fEmail" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />
+        </div>
+        <div class="field">
+          <label for="fPhone">Your phone (optional)</label>
+          <input id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="Optional - if you prefer a call" />
+        </div>
+      </div>
+      <div class="form-row">
             <div class="field">
               <label for="fBiz">Your business</label>
               <input id="fBiz" name="business" type="text" placeholder="e.g. Dental clinic, skincare store…" />
@@ -7463,7 +7473,7 @@ setTimeout(function(){
             <textarea id="fMsg" name="message" placeholder="What should your website do for you? Pages, features, links you like…"></textarea>
           </div>
           <button class="copy-btn" type="submit" id="copyBtn">Send my brief &#8599;</button>
-          <p class="form-note">This copies your brief, ready to paste and send to me.</p>
+          <p class="form-note">This sends your brief straight to my inbox - no copy-pasting.</p>
           <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -9297,6 +9307,54 @@ setTimeout(function(){
   io.observe(strip);
 })();
 
+</script>
+
+<script>
+(function(){
+  var form=document.getElementById('briefForm');
+  if(!form)return;
+  var btn=document.getElementById('copyBtn');
+  var st=document.getElementById('formStatus');
+  var sending=false;
+  function val(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';}
+  function send(){
+    if(sending)return;
+    if(!form.reportValidity())return;
+    sending=true;
+    var original=btn?btn.innerHTML:'';
+    if(btn){btn.disabled=true;btn.textContent='Sending...';}
+    if(st)st.textContent='';
+    var data={name:val('fName'),email:val('fEmail'),phone:val('fPhone'),
+      type:val('fType'),business:val('fBiz'),when:val('fWhen'),message:val('fMsg'),
+      _subject:'New project brief from '+(val('fName')||'your website'),
+      _replyto:val('fEmail'),_template:'table'};
+    fetch('https://formsubmit.co/ajax/mohidazeem.dev@gmail.com',{
+      method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify(data)})
+    .then(function(r){if(!r.ok)throw new Error('send failed');return r.json();})
+    .then(function(){
+      if(btn)btn.textContent='Brief sent \u2713';
+      if(st)st.textContent='Brief sent \u2713 Thanks - I will reply to your email soon.';
+      form.reset();
+    })
+    .catch(function(){
+      sending=false;
+      if(btn){btn.disabled=false;btn.innerHTML=original;}
+      var body=Object.keys(data).filter(function(k){return k[0]!=='_';})
+        .map(function(k){return k+': '+data[k];}).join('\n');
+      var href='mailto:mohidazeem.dev@gmail.com?subject='+encodeURIComponent(data._subject)
+        +'&body='+encodeURIComponent(body);
+      if(st)st.innerHTML='Could not send automatically. <a href="'+href+'" style="text-decoration:underline">Send by email instead</a>';
+    });
+  }
+  document.addEventListener('click',function(e){
+    if(btn&&(e.target===btn||btn.contains(e.target))){
+      e.preventDefault();e.stopPropagation();send();}
+  },true);
+  document.addEventListener('submit',function(e){
+    if(e.target===form){e.preventDefault();e.stopPropagation();send();}
+  },true);
+})();
 </script>
 </body>
 </html>
