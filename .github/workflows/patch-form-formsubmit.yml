@@ -14,111 +14,91 @@ jobs:
       - name: Patch index.html with Python
         run: |
           python3 - <<'PY'
-          import re, pathlib
+          import pathlib
           p = pathlib.Path('index.html')
           s = p.read_text(encoding='utf-8')
           assert 'formsubmit.co/ajax' not in s, 'already patched'
           assert 'whatsapp' not in s.lower() and 'wa.me' not in s.lower(), 'WhatsApp reference found'
-          # Clone the name field wrapper/label/input classes for the new fields
-          m = re.search(r'<input[^>]*Sarah Khan[^>]*>', s)
-          assert m, 'name input not found'
-          seg = s[max(0, m.start()-900):m.start()]
-          divs = re.findall(r'<div[^>]*>', seg)
-          labels = re.findall(r'<label[^>]*>', seg)
-          div_open = re.sub(r'\s+id="[^"]*"', '', divs[-1]) if divs else '<div>'
-          label_open = re.sub(r'\s+for="[^"]*"', '', labels[-1]) if labels else '<label>'
-          cls = re.search(r'class="([^"]*)"', m.group(0))
-          cls_attr = f' class="{cls.group(1)}"' if cls else ''
-          def field(fid, name, typ, label, ph, extra=''):
-              lab = label_open[:-1] + f' for="{fid}">'
-              return (f'{div_open}{lab}{label}</label>'
-                      f'<input id="{fid}" name="{name}" type="{typ}"{cls_attr} placeholder="{ph}" {extra}></div>')
-          fields = (field('f-email', 'email', 'email', 'YOUR EMAIL *', 'you@company.com', 'required autocomplete="email"')
-                    + field('f-phone', 'phone', 'tel', 'YOUR PHONE (OPTIONAL)', 'Optional - if you prefer a call', 'autocomplete="tel"'))
-          close = s.index('</div>', m.end()) + len('</div>')
-          s = s[:close] + fields + s[close:]
-          # Give existing f-* fields name attributes for the native fallback
-          def add_name(mm):
-              tag = mm.group(0)
-              return tag if ' name=' in tag else tag.replace(f'id="f-{mm.group(3)}"', f'id="f-{mm.group(3)}" name="{mm.group(3)}"')
-          s = re.sub(r'<(input|select|textarea)([^>]*\bid="f-([a-z]+)"[^>]*)>', add_name, s)
-          # Point the brief form (the one containing the name input) at FormSubmit
-          name_at = s.index('Sarah Khan')
-          form_at = s.rindex('<form', 0, name_at)
-          form_end = s.index('>', form_at)
-          form_tag = s[form_at:form_end]
-          if 'action=' not in form_tag:
-              form_tag += ' action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST"'
-          s = s[:form_at] + form_tag + s[form_end:]
-          # Make the brief button a real submit button
-          btn = re.search(r'<button[^>]*>(?:(?!</button>).)*?Send my brief', s, re.S)
-          assert btn, 'send button not found'
-          opening = s[btn.start():s.index('>', btn.start())+1]
-          s = s[:btn.start()] + opening.replace('type="button"', 'type="submit"') + s[btn.start()+len(opening):]
-          # Update the copy-only helper text
-          s = re.sub(r'This copies your brief[^<]*', 'This sends your brief straight to my inbox - no copy-pasting.', s)
+          # Form: real action for native fallback, drop novalidate so email required applies
+          old_form = '<form class="brief-form" id="briefForm" novalidate>'
+          assert old_form in s, 'brief form tag not found'
+          s = s.replace(old_form, '<form class="brief-form" id="briefForm" action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST">', 1)
+          # Email (required) + phone (optional) as a new row after name/type, before business
+          anchor = '<div class="field">\n            <label for="fBiz">'
+          assert anchor in s, 'business field anchor not found'
+          fields = (
+            '<div class="field">\n'
+            '            <label for="fEmail">Your email *</label>\n'
+            '            <input id="fEmail" name="email" type="email" required autocomplete="email" placeholder="you@company.com" />\n'
+            '          </div>\n'
+            '          <div class="field">\n'
+            '            <label for="fPhone">Your phone (optional)</label>\n'
+            '            <input id="fPhone" name="phone" type="tel" autocomplete="tel" placeholder="Optional - if you prefer a call" />\n'
+            '          </div>\n          '
+          )
+          s = s.replace(anchor, fields + anchor, 1)
+          # Helper text: no longer copy-only
+          old_note = 'This copies your brief, ready to paste and send to me.'
+          assert old_note in s, 'form note not found'
+          s = s.replace(old_note, 'This sends your brief straight to my inbox - no copy-pasting.', 1)
           script = r'''
           <script>
           (function(){
+            var form=document.getElementById('briefForm');
+            if(!form)return;
+            var btn=document.getElementById('copyBtn');
+            var st=document.getElementById('formStatus');
             var sending=false;
             function val(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';}
-            function statusEl(btn){
-              var st=document.getElementById('brief-status');
-              if(!st){st=document.createElement('p');st.id='brief-status';st.setAttribute('role','status');
-                st.style.cssText='margin-top:12px;font-size:14px;line-height:1.5';
-                btn.parentNode.insertBefore(st,btn.nextSibling);}
-              return st;
-            }
-            function send(btn){
+            function send(){
               if(sending)return;
-              var form=btn.closest('form')||document.querySelector('form');
-              if(form&&!form.reportValidity())return;
+              if(!form.reportValidity())return;
               sending=true;
-              var st=statusEl(btn), original=btn.innerHTML;
-              btn.disabled=true; btn.textContent='Sending...'; st.textContent='';
-              var data={name:val('f-name'),email:val('f-email'),phone:val('f-phone'),
-                need:val('f-need'),business:val('f-business'),when:val('f-when'),notes:val('f-notes'),
-                _subject:'New project brief from '+(val('f-name')||'your website'),
-                _replyto:val('f-email'),_template:'table'};
-              if(form){new FormData(form).forEach(function(v,k){if(!(k in data)&&v)data[k]=v;});}
+              var original=btn?btn.innerHTML:'';
+              if(btn){btn.disabled=true;btn.textContent='Sending...';}
+              if(st)st.textContent='';
+              var data={name:val('fName'),email:val('fEmail'),phone:val('fPhone'),
+                type:val('fType'),business:val('fBiz'),when:val('fWhen'),message:val('fMsg'),
+                _subject:'New project brief from '+(val('fName')||'your website'),
+                _replyto:val('fEmail'),_template:'table'};
               fetch('https://formsubmit.co/ajax/mohidazeem.dev@gmail.com',{
                 method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
                 body:JSON.stringify(data)})
               .then(function(r){if(!r.ok)throw new Error('send failed');return r.json();})
               .then(function(){
-                btn.textContent='Brief sent \u2713';
-                st.textContent='Brief sent \u2713 Thanks - I will reply to your email soon.';
-                if(form)form.reset();
+                if(btn)btn.textContent='Brief sent \u2713';
+                if(st)st.textContent='Brief sent \u2713 Thanks - I will reply to your email soon.';
+                form.reset();
               })
               .catch(function(){
-                sending=false;btn.disabled=false;btn.innerHTML=original;
+                sending=false;
+                if(btn){btn.disabled=false;btn.innerHTML=original;}
                 var body=Object.keys(data).filter(function(k){return k[0]!=='_';})
                   .map(function(k){return k+': '+data[k];}).join('\n');
                 var href='mailto:mohidazeem.dev@gmail.com?subject='+encodeURIComponent(data._subject)
                   +'&body='+encodeURIComponent(body);
-                st.innerHTML='Could not send automatically. <a href="'+href+'" style="text-decoration:underline">Send by email instead</a>';
+                if(st)st.innerHTML='Could not send automatically. <a href="'+href+'" style="text-decoration:underline">Send by email instead</a>';
               });
             }
             document.addEventListener('click',function(e){
-              var btn=e.target.closest?e.target.closest('button'):null;
-              if(btn&&/Send my brief|Sending|Brief sent/.test(btn.textContent)){
-                e.preventDefault();e.stopPropagation();send(btn);}
+              if(btn&&(e.target===btn||btn.contains(e.target))){
+                e.preventDefault();e.stopPropagation();send();}
             },true);
             document.addEventListener('submit',function(e){
-              var btn=e.target.querySelector('button[type="submit"],button');
-              if(document.getElementById('f-email')&&e.target.contains(document.getElementById('f-email'))){
-                e.preventDefault();e.stopPropagation();if(btn)send(btn);}
+              if(e.target===form){e.preventDefault();e.stopPropagation();send();}
             },true);
           })();
           </script>
           '''
           assert '</body>' in s
           s = s.replace('</body>', script + '</body>', 1)
-          for needle in ['f-email','f-phone','formsubmit.co/ajax/mohidazeem.dev@gmail.com','Brief sent','mailto:mohidazeem.dev@gmail.com']:
+          for needle in ['id="fEmail" name="email" type="email" required','id="fPhone" name="phone" type="tel"',
+                         'formsubmit.co/ajax/mohidazeem.dev@gmail.com','Brief sent','mailto:mohidazeem.dev@gmail.com']:
               assert needle in s, needle
           assert 'whatsapp' not in s.lower() and 'wa.me' not in s.lower()
+          assert 'copies your brief' not in s
           p.write_text(s, encoding='utf-8')
-          print('Patched index.html: email (required) + phone (optional), FormSubmit ajax, mailto fallback')
+          print('Patched: fEmail required + fPhone optional, FormSubmit ajax, Brief sent, mailto fallback')
           PY
       - name: Commit and push
         run: |
