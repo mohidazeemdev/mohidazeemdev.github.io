@@ -17,16 +17,16 @@ jobs:
           import pathlib, re
           p = pathlib.Path('index.html')
           s = p.read_text(encoding='utf-8')
-          assert 'formsubmit.co/ajax' not in s, 'already patched'
+          if 'formsubmit.co/ajax' in s:
+              print('Already patched, nothing to do')
+              raise SystemExit(0)
           assert 'whatsapp' not in s.lower() and 'wa.me' not in s.lower(), 'WhatsApp reference found'
-          # Form tag: add FormSubmit action/method, drop novalidate so required email applies
           m = re.search(r'<form[^>]*id="briefForm"[^>]*>', s)
           assert m, 'brief form tag not found'
           tag = m.group(0).replace(' novalidate', '')
           if 'action=' not in tag:
               tag = tag[:-1] + ' action="https://formsubmit.co/mohidazeem.dev@gmail.com" method="POST">'
           s = s[:m.start()] + tag + s[m.end():]
-          # Email (required) + phone (optional) as a new form-row before the business/when row
           m = re.search(r'<div class="form-row">\s*<div class="field">\s*<label for="fBiz">', s)
           assert m, 'business row anchor not found'
           fields = (
@@ -108,6 +108,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm -q .github/workflows/patch-form-formsubmit.yml
-          git add index.html .github/workflows/patch-form-formsubmit.yml
+          git add index.html
           if git diff --cached --quiet; then echo "No changes"; else git commit -m "Send brief form via FormSubmit with email and phone fields" && git push; fi
